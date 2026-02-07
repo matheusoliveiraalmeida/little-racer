@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<title>Hot Wheels Missões</title>
+
+<style>
+body{
+margin:0;
+font-family:Arial;
+background:linear-gradient(180deg,#0f2027,#203a43,#2c5364);
+color:white;
+text-align:center;
+overflow-x:hidden;
+}
+
+button{
+padding:10px 15px;
+border:none;
+border-radius:8px;
+cursor:pointer;
+margin:5px;
+font-weight:bold;
+}
+
+input{margin:5px;padding:6px;border-radius:6px;border:none;}
+
+.track{
+position:relative;
+width:90%;
+height:120px;
+margin:20px auto;
+background:#333;
+border-radius:60px;
+overflow:hidden;
+}
+
+.finish{
+position:absolute;
+right:0;
+width:10px;
+height:100%;
+background:repeating-linear-gradient(
+45deg,
+white,
+white 10px,
+black 10px,
+black 20px
+);
+}
+
+.finish.flash{
+animation:blink 0.5s infinite;
+}
+
+@keyframes blink{
+0%{opacity:1;}
+50%{opacity:0.3;}
+100%{opacity:1;}
+}
+
+.car-wrapper{
+position:absolute;
+top:40px;
+left:0;
+width:100px;
+height:60px;
+transition:left 1s ease;
+}
+
+.car-img{
+width:100px;
+position:absolute;
+}
+
+.pilot-img{
+width:45px;
+height:45px;
+border-radius:50%;
+object-fit:cover;
+border:3px solid white;
+position:absolute;
+top:5px;
+left:25px;
+}
+
+.task{
+background:#ffffff22;
+padding:10px;
+border-radius:10px;
+margin:10px;
+display:flex;
+align-items:center;
+justify-content:space-between;
+}
+
+.task img{
+width:50px;
+height:50px;
+object-fit:cover;
+border-radius:8px;
+margin-right:10px;
+}
+
+.fullscreen-win{
+position:fixed;
+top:0;
+left:0;
+width:100%;
+height:100%;
+background:black;
+display:flex;
+flex-direction:column;
+justify-content:center;
+align-items:center;
+z-index:999;
+color:white;
+}
+
+.medal{
+font-size:120px;
+animation:pop 1s ease;
+}
+
+@keyframes pop{
+0%{transform:scale(0);}
+100%{transform:scale(1);}
+}
+
+.reward-img{
+width:150px;
+border-radius:15px;
+margin-top:10px;
+}
+</style>
+</head>
+<body>
+
+<h1>🏎️ Missões do Dia</h1>
+
+<input type="text" id="taskName" placeholder="Nova missão">
+<input type="file" id="taskImage">
+<button onclick="addTask()">Adicionar</button>
+
+<div id="tasks"></div>
+
+<h2 id="dayProgress">Dia: 0%</h2>
+<h2 id="weekProgress">Semana: 0/7 dias (0%)</h2>
+
+<div class="track" id="track">
+<div class="car-wrapper" id="carWrapper">
+<img class="car-img" src="https://wallpapers.com/images/hd/hot-wheels-background-3840-x-2160-7chukm6zbxd7t5lo.jpg">
+<img id="pilot" class="pilot-img" style="display:none;">
+</div>
+<div id="finish" class="finish"></div>
+</div>
+
+<h3>Foto do Piloto:</h3>
+<input type="file" onchange="uploadPilot(event)">
+
+<h3>Recompensa da Semana:</h3>
+<input type="file" onchange="uploadReward(event)">
+<div id="rewardContainer"></div>
+
+<button onclick="resetWeek()">Resetar Semana</button>
+
+<audio id="engineSound">
+<source src="https://actions.google.com/sounds/v1/transportation/car_accelerate.ogg">
+</audio>
+
+<script>
+
+let tasks = JSON.parse(localStorage.getItem("tasks")) || [];
+let completedDays = JSON.parse(localStorage.getItem("completedDays")) || 0;
+let lastCompletedDate = localStorage.getItem("lastCompletedDate") || null;
+
+function save(){
+localStorage.setItem("tasks",JSON.stringify(tasks));
+localStorage.setItem("completedDays",JSON.stringify(completedDays));
+localStorage.setItem("lastCompletedDate",lastCompletedDate);
+}
+
+function todayString(){
+return new Date().toDateString();
+}
+
+function addTask(){
+let name=document.getElementById("taskName").value;
+let file=document.getElementById("taskImage").files[0];
+if(!name) return;
+
+let reader=new FileReader();
+reader.onload=function(){
+tasks.push({name:name,done:false,img:reader.result});
+save();
+render();
+}
+
+if(file) reader.readAsDataURL(file);
+else{
+tasks.push({name:name,done:false,img:null});
+save();
+render();
+}
+}
+
+function deleteTask(i){
+tasks.splice(i,1);
+save();
+render();
+}
+
+function toggleTask(i){
+tasks[i].done=!tasks[i].done;
+save();
+render();
+}
+
+function render(){
+let container=document.getElementById("tasks");
+container.innerHTML="";
+tasks.forEach((t,i)=>{
+container.innerHTML+=`
+<div class="task">
+<div style="display:flex;align-items:center;">
+${t.img?`<img src="${t.img}">`:""}
+<span>${t.name}</span>
+</div>
+<div>
+<button onclick="toggleTask(${i})">${t.done?"✔":"⭕"}</button>
+<button onclick="deleteTask(${i})">🗑️</button>
+</div>
+</div>
+`;
+});
+updateProgress();
+}
+
+function updateProgress(){
+let total=tasks.length;
+let done=tasks.filter(t=>t.done).length;
+
+let percent= total?Math.floor((done/total)*100):0;
+document.getElementById("dayProgress").innerText="Dia: "+percent+"%";
+
+let track=document.getElementById("track");
+let car=document.getElementById("carWrapper");
+
+let maxMove=track.clientWidth-car.clientWidth;
+let move=(percent/100)*maxMove;
+car.style.left=move+"px";
+
+if(percent>=80){
+document.getElementById("finish").classList.add("flash");
+}else{
+document.getElementById("finish").classList.remove("flash");
+}
+
+if(percent===100 && total>0 && lastCompletedDate!==todayString()){
+completedDays++;
+lastCompletedDate=todayString();
+tasks.forEach(t=>t.done=false);
+save();
+showWin();
+}
+
+let weekPercent=Math.floor((completedDays/7)*100);
+document.getElementById("weekProgress").innerText=
+"Semana: "+completedDays+"/7 dias ("+weekPercent+"%)";
+
+if(completedDays>=7){
+showReward();
+}
+}
+
+function showWin(){
+document.getElementById("engineSound").play();
+let win=document.createElement("div");
+win.className="fullscreen-win";
+win.innerHTML=`
+<h1>🏆 VOCÊ É O CAMPEÃO!</h1>
+<div class="medal">🥇</div>
+`;
+document.body.appendChild(win);
+setTimeout(()=>win.remove(),3000);
+}
+
+function showReward(){
+let container=document.getElementById("rewardContainer");
+container.innerHTML+="<h2>🎉 Pode escolher a comida especial!</h2>";
+completedDays=0;
+save();
+}
+
+function resetWeek(){
+completedDays=0;
+save();
+render();
+}
+
+function uploadPilot(event){
+let reader=new FileReader();
+reader.onload=function(){
+let pilot=document.getElementById("pilot");
+pilot.src=reader.result;
+pilot.style.display="block";
+localStorage.setItem("pilot",reader.result);
+}
+reader.readAsDataURL(event.target.files[0]);
+}
+
+function uploadReward(event){
+let reader=new FileReader();
+reader.onload=function(){
+let container=document.getElementById("rewardContainer");
+container.innerHTML=`<img class="reward-img" src="${reader.result}">`;
+localStorage.setItem("reward",reader.result);
+}
+reader.readAsDataURL(event.target.files[0]);
+}
+
+window.onload=function(){
+let savedPilot=localStorage.getItem("pilot");
+if(savedPilot){
+let pilot=document.getElementById("pilot");
+pilot.src=savedPilot;
+pilot.style.display="block";
+}
+let savedReward=localStorage.getItem("reward");
+if(savedReward){
+document.getElementById("rewardContainer").innerHTML=
+`<img class="reward-img" src="${savedReward}">`;
+}
+render();
+}
+</script>
+
+</body>
+</html>
